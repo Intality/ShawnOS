@@ -407,6 +407,13 @@ int hover_target() {
     }
     return -1;
 }
+const char *taskbar_tooltip() {
+    if (launcher) { return nullptr; }
+    const int hover = hover_target();
+    if (hover == 30) { return "Applications"; }
+    if (hover >= 31 && hover < 31 + APP_COUNT) { return names[hover - 31]; }
+    return nullptr;
+}
 void draw_cursor() {
     constexpr int W = 14, H = 20;
     uint32_t saved[W * H] = {};
@@ -468,17 +475,11 @@ void render() {
     canvas.text("PS/2", canvas.width() - 138, canvas.height() - 28, MUTED, 1);
     canvas.text("x86-64", canvas.width() - 76, canvas.height() - 28, MUTED, 1);
     if (launcher) { paint_launcher(); }
-    if (!launcher && pointer_y >= canvas.height() - PANEL) {
-        const char *tip = start.contains(pointer_x, pointer_y) ? "Applications" : nullptr;
-        for (int app = 0; app < APP_COUNT; ++app) {
-            if (task_button(app).contains(pointer_x, pointer_y)) { tip = names[app]; }
-        }
-        if (tip) {
-            const int w = text_width(tip, 1) + 16;
-            const int x = clamp(pointer_x - w / 2, 4, canvas.width() - w - 4);
-            canvas.rect({x, canvas.height() - PANEL - 26, w, 20}, INK);
-            canvas.text(tip, x + 8, canvas.height() - PANEL - 20, PAPER, 1);
-        }
+    if (const char *tip = taskbar_tooltip()) {
+        const int w = text_width(tip, 1) + 16;
+        const int x = clamp(pointer_x - w / 2, 4, canvas.width() - w - 4);
+        canvas.rect({x, canvas.height() - PANEL - 26, w, 20}, INK);
+        canvas.text(tip, x + 8, canvas.height() - PANEL - 20, PAPER, 1);
     }
     canvas.present();
     draw_cursor();
@@ -651,12 +652,12 @@ bool desktop_init(limine_framebuffer *framebuffer) {
         const uint64_t second = timer_ticks() / TIMER_HZ;
         if (second != last_second) {
             last_second = second;
-            // Refresh only the unobscured uptime band, avoiding a full-frame redraw.
+            // Defer partial updates beneath overlays until an input redraw clears them.
             int top = -1;
             for (int i = APP_COUNT - 1; i >= 0; --i) {
                 if (visible(order[i])) { top = order[i]; break; }
             }
-            if (!dirty && top == About) {
+            if (!dirty && top == About && !launcher && !taskbar_tooltip()) {
                 const Rect band = about_uptime_band(windows[About].bounds);
                 paint_about_uptime(band);
                 canvas.present(band);
