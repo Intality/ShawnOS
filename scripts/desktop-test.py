@@ -175,6 +175,10 @@ def main():
     parser.add_argument("--firmware-cpu-mhz", type=int, help="Synthetic SMBIOS startup speed, 0 means unknown")
     parser.add_argument("--smbios-entry-point", choices=["32", "64"], default="64")
     args = parser.parse_args()
+    output = Path(args.output_dir).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    report_path = output / "result.json"
+    report_path.unlink(missing_ok=True)
     if args.firmware_cpu_mhz is not None and not 0 <= args.firmware_cpu_mhz <= 65535:
         parser.error("--firmware-cpu-mhz must be between 0 and 65535")
     total_timeout = int(os.environ.get("MYOS_DESKTOP_TIMEOUT", "180"))
@@ -186,8 +190,6 @@ def main():
 
     signal.signal(signal.SIGALRM, timed_out)
     signal.alarm(total_timeout)
-    output = Path(args.output_dir).resolve()
-    output.mkdir(parents=True, exist_ok=True)
     iso = Path(args.iso).resolve()
     serial = output / "serial.log"
     serial.write_text("")
@@ -514,8 +516,6 @@ def main():
                       "cpu_model": args.cpu, "cpu_speed": cpu_speed, "cpu_speed_label": cpu_label,
                       "firmware_cpu_mhz": args.firmware_cpu_mhz, "smbios_entry_point": args.smbios_entry_point,
                       "iso_sha256": hashlib.sha256(iso.read_bytes()).hexdigest()}
-            (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-            print(json.dumps(result, indent=2))
         except BaseException:
             if qmp is not None and process.poll() is None:
                 try:
@@ -538,6 +538,8 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+    report_path.write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

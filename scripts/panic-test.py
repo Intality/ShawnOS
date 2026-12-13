@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot isolated fault-test ISOs and verify real CPU exception handling."""
 import argparse
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -21,6 +22,8 @@ def main():
     root = Path(__file__).resolve().parents[1]
     output = (root / args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    report_path = output / "result.json"
+    report_path.unlink(missing_ok=True)
     cases = [("ud2", "Invalid opcode", 6, 0), ("divide", "Divide error", 0, 0),
              ("pagefault", "Page fault", 14, 2), ("doublefault", "Double fault", 8, 0)]
     results = []
@@ -73,7 +76,8 @@ def main():
                 assert bytes.fromhex("f5f8f6") in pixels, "Missing panic text"
                 qmp.execute("quit")
                 process.wait(timeout=10)
-                results.append({"case": case, "vector": vector, "error": error, "result": "passed"})
+                results.append({"case": case, "vector": vector, "error": error, "result": "passed",
+                                "iso_sha256": hashlib.sha256(iso.read_bytes()).hexdigest()})
                 print(f"Panic test passed: {case}, vector {vector}, halted with diagnostic screen.", flush=True)
             finally:
                 if qmp is not None:
@@ -85,7 +89,7 @@ def main():
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait()
-    (output / "result.json").write_text(json.dumps({"version": "0.4.0", "checks": results}, indent=2) + "\n")
+    report_path.write_text(json.dumps({"version": "0.4.0", "result": "passed", "checks": results}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

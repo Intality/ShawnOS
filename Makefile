@@ -120,8 +120,12 @@ test-host-sanitized:
 	$(HOST_CXX) -std=c++20 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer -Ikernel/include $(HOST_TEST_SOURCES) -o $(BUILD_DIR)/unit-tests-sanitized
 	$(BUILD_DIR)/unit-tests-sanitized
 
+.PHONY: test-evidence
+test-evidence:
+	python3 tests/test_evidence_rerun.py
+
 .PHONY: desktop-test
-desktop-test: $(ISO)
+desktop-test: $(ISO) test-evidence
 	python3 scripts/desktop-test.py $(ISO)
 
 .PHONY: test
@@ -137,7 +141,7 @@ cpu-test: $(ISO)
 	python3 scripts/cpu-test.py $(ISO)
 
 .PHONY: panic-test
-panic-test: $(ISO)
+panic-test: $(ISO) test-evidence
 	python3 scripts/panic-test.py
 
 .PHONY: timer-test
