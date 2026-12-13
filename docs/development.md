@@ -117,6 +117,14 @@ sizes need their own boot and capacity checks.
 
 ### CPU and exception diagnostics
 
+`make cpu-test` runs cache regression tests before booting the CPU matrix. To run
+only those quick checks, use `python3 tests/test_cpu_resume.py`.
+
+The matrix uses one CPU, 64 MB, and 1024×768. Its optional `--resume` flag reuses
+passed results only when the ISO, CPU, speed, label, firmware settings, and VM
+settings match. Missing or invalid per-case reports rerun that case. A malformed
+aggregate report or a different ISO stops with a clear error.
+
 The [VirtualBox CPU lab](virtualbox-cpu-tests.md) tests simulated frequency reports
 against the same ISO. The [CPU support guide](cpu-support.md) explains the source
 labels and tested configurations.

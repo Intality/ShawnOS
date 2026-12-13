@@ -133,6 +133,7 @@ memory-test: $(ISO)
 
 .PHONY: cpu-test
 cpu-test: $(ISO)
+	python3 tests/test_cpu_resume.py
 	python3 scripts/cpu-test.py $(ISO)
 
 .PHONY: panic-test
