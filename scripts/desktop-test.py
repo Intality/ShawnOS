@@ -394,11 +394,14 @@ def main():
             about_at_bottom = screenshot("about-under-overlays")[2]
 
             def check_idle_overlay(name, bounds):
-                before = region(screenshot(name + "-before")[2], *bounds)
+                before_image = screenshot(name + "-before")[2]
+                before = region(before_image, *bounds)
                 for sample in range(5):
                     time.sleep(0.35)
-                    after = region(screenshot(f"{name}-idle-{sample}")[2], *bounds)
+                    after_image = screenshot(f"{name}-idle-{sample}")[2]
+                    after = region(after_image, *bounds)
                     assert after == before, f"About uptime painted through {name} while idle"
+                return before_image, after_image
 
             opened = log().count("MYOS: launcher opened")
             click(32, height - 24)
@@ -415,7 +418,10 @@ def main():
                 move_to(pointer, height - 24)
                 tip_width = len(label) * 6 + 16
                 tip_x = max(4, min(width - tip_width - 4, pointer - tip_width // 2))
-                check_idle_overlay(name, (tip_x, height - 74, tip_width, 20))
+                before, after = check_idle_overlay(name, (tip_x, height - 74, tip_width, 20))
+                # The tooltip and uptime band do not overlap: verify deferral itself.
+                assert region(after, 136, height - 106, 260, 20) == region(
+                    before, 136, height - 106, 260, 20), f"About uptime refreshed while {name} was visible"
 
             # Dismissing overlays must restore the current uptime and leave input live.
             move_to(width - 4, 50)
@@ -494,7 +500,8 @@ def main():
                                  "backspace", "session note retention", "minimize and restore", "drag", "close", "launcher", "wallpaper",
                                  "frame allocator boot self-test", "live uptime", "formatted About and Terminal uptime",
                                  "About system information", "timer details in serial only",
-                                 "idle launcher over About", "idle taskbar tooltips", "uptime resumes after overlays",
+                                 "idle launcher over About", "idle taskbar tooltips", "deferred uptime during tooltips",
+                                 "uptime resumes after overlays",
                                  "1024-based memory command",
                                  "Terminal memory pixels", "About memory pixels", "timer and HLT wake progress"],
                       "memory_reports": memory,
