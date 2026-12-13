@@ -8,6 +8,24 @@ import subprocess
 import sys
 
 
+TEST_MEMORY = "64M"
+TEST_RESOLUTION = "1024x768"
+
+
+def read_cached_report(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def matches_metadata(report, expected):
+    return isinstance(report, dict) and all(
+        key in report and type(report[key]) is type(value) and report[key] == value
+        for key, value in expected.items()
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", nargs="?", default="build/myos-x86_64.iso")
@@ -29,10 +47,14 @@ def main():
     previous = {}
     report_path = output / "result.json"
     if args.resume and report_path.exists():
-        saved = json.loads(report_path.read_text())
+        saved = read_cached_report(report_path)
+        if (not isinstance(saved, dict) or not isinstance(saved.get("iso_sha256"), str) or
+                not isinstance(saved.get("cases"), list)):
+            parser.error("Cannot resume malformed CPU test report: expected an ISO hash and case list")
         if saved["iso_sha256"] != digest:
             parser.error("Cannot resume evidence from a different ISO")
-        previous = {case["name"]: case for case in saved["cases"]}
+        previous = {case["name"]: case for case in saved["cases"]
+                    if isinstance(case, dict) and isinstance(case.get("name"), str)}
     results = []
 
     def save(status):
@@ -42,11 +64,14 @@ def main():
     for case in cases:
         folder = output / case["name"]
         prior = previous.get(case["name"], {})
-        if prior.get("result") == "passed" and all(prior.get(key) == value for key, value in case.items()):
-            evidence = json.loads((folder / "result.json").read_text())
-            if (evidence["iso_sha256"] == digest and evidence["result"] == "passed" and
-                    evidence["cpu_speed"] == case["expected"] and evidence["cpu_speed_label"] == case["label"] and
-                    evidence["cpu_model"] == case["cpu"]):
+        if matches_metadata(prior, {**case, "result": "passed"}):
+            evidence = read_cached_report(folder / "result.json")
+            if matches_metadata(evidence, {
+                    "iso_sha256": digest, "result": "passed", "cpu_model": case["cpu"],
+                    "cpu_speed": case["expected"], "cpu_speed_label": case["label"],
+                    "firmware_cpu_mhz": case["firmware_mhz"], "smbios_entry_point": case["entry"],
+                    "memory": TEST_MEMORY, "resolution": TEST_RESOLUTION, "cpus": 1,
+            }):
                 results.append(prior)
                 save("running")
                 print(f"REUSE VERIFIED CASE {case['name']}: unchanged ISO and matching passed evidence", flush=True)
@@ -55,7 +80,8 @@ def main():
         try:
             subprocess.run([
                 sys.executable, str(repo / "scripts/desktop-test.py"), str(iso),
-                "--output-dir", str(folder), "--memory", "64M", "--cpu", case["cpu"],
+                "--output-dir", str(folder), "--memory", TEST_MEMORY, "--expect-size", TEST_RESOLUTION,
+                "--cpu", case["cpu"],
                 "--firmware-cpu-mhz", str(case["firmware_mhz"]), "--smbios-entry-point", case["entry"],
                 "--expect-cpu-speed", case["expected"], "--expect-cpu-label", case["label"],
             ], check=True, cwd=repo)
