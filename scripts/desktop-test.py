@@ -381,6 +381,64 @@ def main():
             about_before = visible_uptime(uptime_before, width, about_x + 136, about_y + 246, first[0], second[0])
             about_after = visible_uptime(uptime_after, width, about_x + 136, about_y + 246, first[0], second[0])
             assert about_after > about_before, "About uptime did not refresh"
+
+            print("Checking idle launcher and tooltip overlays above About.", flush=True)
+            key("f3")
+            moved = log().count("MYOS: window moved")
+            move_to(about_x + 120, about_y + 18)
+            button(True)
+            move_to(120, height - 352 + 18)
+            button(False)
+            wait_marker("MYOS: window moved", moved + 1)
+            move_to(width - 4, 50)
+            about_at_bottom = screenshot("about-under-overlays")[2]
+
+            def check_idle_overlay(name, bounds):
+                before_image = screenshot(name + "-before")[2]
+                before = region(before_image, *bounds)
+                for sample in range(5):
+                    time.sleep(0.35)
+                    after_image = screenshot(f"{name}-idle-{sample}")[2]
+                    after = region(after_image, *bounds)
+                    assert after == before, f"About uptime painted through {name} while idle"
+                return before_image, after_image
+
+            opened = log().count("MYOS: launcher opened")
+            click(32, height - 24)
+            wait_marker("MYOS: launcher opened", opened + 1)
+            check_idle_overlay("about-launcher", (12, height - 304, 236, 244))
+            key("esc")
+            move_to(width - 4, 50)
+            cleared = screenshot("about-launcher-closed")[2]
+            assert region(cleared, 0, height - 352, 420, 246) == region(
+                about_at_bottom, 0, height - 352, 420, 246), "Closing the launcher damaged About"
+
+            for name, pointer, label in [("about-start-tooltip", 32, "Applications"),
+                                         ("about-task-tooltip", 184, "About")]:
+                move_to(pointer, height - 24)
+                tip_width = len(label) * 6 + 16
+                tip_x = max(4, min(width - tip_width - 4, pointer - tip_width // 2))
+                before, after = check_idle_overlay(name, (tip_x, height - 74, tip_width, 20))
+                # The tooltip and uptime band do not overlap: verify deferral itself.
+                assert region(after, 136, height - 106, 260, 20) == region(
+                    before, 136, height - 106, 260, 20), f"About uptime refreshed while {name} was visible"
+
+            # Dismissing overlays must restore the current uptime and leave input live.
+            move_to(width - 4, 50)
+            resumed_before = screenshot("about-uptime-resumed-before")[2]
+            time.sleep(1.2)
+            resumed_after = screenshot("about-uptime-resumed-after")[2]
+            key("f1")
+            type_text("uptime\n")
+            wait_marker("MYOS: uptime seconds=", 3)
+            resumed = tuple(map(int, re.findall(
+                r"MYOS: uptime seconds=(\d+) ticks=(\d+) idle=(\d+)", log())[-1]))
+            assert all(current > previous for current, previous in zip(resumed, second)), "Overlay handling stalled the timer"
+            resumed_first = visible_uptime(resumed_before, width, 136, height - 106, second[0], resumed[0])
+            resumed_last = visible_uptime(resumed_after, width, 136, height - 106, second[0], resumed[0])
+            assert resumed_last > resumed_first, "About uptime did not resume after overlays closed"
+            assert_terminal_rows(screenshot("overlay-terminal")[2], width, height,
+                                 [f"Uptime: {uptime_text(resumed[0])}"], ends_at_prompt=True)
             key("f2")
             wait_marker("MYOS: open Notes")
             print("Terminal passed; checking Notes and window controls.", flush=True)
@@ -442,6 +500,8 @@ def main():
                                  "backspace", "session note retention", "minimize and restore", "drag", "close", "launcher", "wallpaper",
                                  "frame allocator boot self-test", "live uptime", "formatted About and Terminal uptime",
                                  "About system information", "timer details in serial only",
+                                 "idle launcher over About", "idle taskbar tooltips", "deferred uptime during tooltips",
+                                 "uptime resumes after overlays",
                                  "1024-based memory command",
                                  "Terminal memory pixels", "About memory pixels", "timer and HLT wake progress"],
                       "memory_reports": memory,
