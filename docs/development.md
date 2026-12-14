@@ -65,6 +65,7 @@ capture needs a separate live check. Select PS/2 input for ShawnOS test VMs.
 | `make smoke TOOLCHAIN=llvm` | Boot, allocator self-test, and advancing timer |
 | `make test-host` | Native unit tests |
 | `make test-host-sanitized` | AddressSanitizer and UndefinedBehaviorSanitizer |
+| `make test-evidence` | Failed-rerun report cleanup, using isolated fixtures without VMs |
 | `make desktop-test TOOLCHAIN=llvm` | Mouse, keyboard, apps, windows, and visible system readings |
 | `make cpu-test TOOLCHAIN=llvm` | CPU-vendor and firmware-reporting matrix |
 | `make memory-test TOOLCHAIN=llvm` | Usable-memory allocation and recovery |
@@ -75,6 +76,11 @@ capture needs a separate live check. Select PS/2 input for ShawnOS test VMs.
 The desktop checks save framebuffer images, serial output, and `result.json`
 under `build/desktop-test/`. GitHub Actions runs the suites and retains evidence.
 Inspect the command's exit status and logs when diagnosing a failure.
+
+Desktop and panic tests remove the previous `result.json` before setup. A failed
+attempt leaves its diagnostics without a passed summary. A successful run writes
+a new summary after cleanup; panic case entries include the tested ISO's SHA-256.
+The desktop and panic Makefile targets run the evidence regression checks too.
 
 The smoke test normally allows 60 seconds for boot. A slower host can use
 `MYOS_SMOKE_TIMEOUT=120 make smoke TOOLCHAIN=llvm`.
